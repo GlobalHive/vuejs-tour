@@ -119,9 +119,9 @@ const tourId = computed(() => (props.name ? `vjt-${props.name}` : 'vjt'));
 const tooltipId = computed(() => `${tourId.value}-vjt-tooltip`);
 const backdropId = computed(() => `${tourId.value}-vjt-backdrop`);
 const arrowId = computed(() => `${tourId.value}-vjt-arrow`);
-const highlightClass = computed(() =>
-  props.name ? `${props.name}vjt-highlight` : 'vjt-highlight'
-);
+const highlightClassFor = (name?: string): string =>
+  name ? `${name}vjt-highlight` : 'vjt-highlight';
+const highlightClass = computed(() => highlightClassFor(props.name));
 
 // Cache DOM element references (populated after Teleport renders)
 const _Tooltip = ref<HTMLElement>();
@@ -623,7 +623,7 @@ onUnmounted(() => {
 
 // Seamless auto-switching, gated by restartOnPropChange
 watch(
-  () => [props.name, props.steps, props.restartOnPropChange],
+  () => [props.name, props.steps, props.restartOnPropChange] as const,
   async ([newName, newSteps, enabled], [oldName, oldSteps]) => {
     if (!enabled) return; // opt-out supported
     if (!tourVisible.value) return; // only when tour is currently visible
@@ -633,10 +633,8 @@ watch(
     if (!(nameChanged || stepsChanged)) return;
 
     // Clean up old highlights manually if name changed
-    if (nameChanged && oldName !== undefined) {
-      const oldHighlightClass = oldName
-        ? `vjt-highlight-${oldName}`
-        : 'vjt-highlight';
+    if (nameChanged) {
+      const oldHighlightClass = highlightClassFor(oldName);
       document
         .querySelectorAll(`.${oldHighlightClass}`)
         .forEach((element) => element.classList.remove(oldHighlightClass));

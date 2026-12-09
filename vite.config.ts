@@ -33,7 +33,6 @@ export default defineConfig({
         },
       },
     },
-    minify: 'esbuild',
     sourcemap: true,
     target: 'es2020',
   },

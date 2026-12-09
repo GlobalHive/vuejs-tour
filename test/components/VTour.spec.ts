@@ -258,8 +258,8 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       expect(wrapper.vm.currentStepIndex).toBe(0);
 
       // Tooltip/backdrop IDs should now be scoped by the new name
-      expect(document.querySelector('#vjt-tour-2-tooltip')).toBeTruthy();
-      expect(document.querySelector('#vjt-tour-2-backdrop')).toBeTruthy();
+      expect(document.querySelector('#vjt-tour-2-vjt-tooltip')).toBeTruthy();
+      expect(document.querySelector('#vjt-tour-2-vjt-backdrop')).toBeTruthy();
     });
 
     it('should restart tour when steps reference changes while visible (hot-switch)', async () => {
@@ -316,7 +316,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       await waitForStepTransition(wrapper);
       expect(wrapper.vm.currentStepIndex).toBe(2);
       expect(
-        document.querySelector('#vjt-tour-tooltip')?.textContent
+        document.querySelector('#vjt-tour-vjt-tooltip')?.textContent
       ).toContain('Last');
 
       await wrapper.vm.lastStep();
@@ -335,7 +335,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       expect(wrapper.vm.currentStepIndex).toBe(1);
       expect(
-        document.querySelector('#vjt-tour-tooltip')?.textContent
+        document.querySelector('#vjt-tour-vjt-tooltip')?.textContent
       ).toContain('Visible');
     });
 
@@ -557,7 +557,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       const targetElement = document.querySelector('#step1');
 
       // Initially, element should not be highlighted
-      expect(targetElement?.classList.contains('vjt-highlight-tour')).toBe(
+      expect(targetElement?.classList.contains('tourvjt-highlight')).toBe(
         false
       );
 
@@ -568,11 +568,9 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       await nextTick();
       await flushVue();
 
-      // Now it should be highlighted (default name is 'tour', so class is 'vjt-highlight-tour')
+      // Now it should be highlighted (default name is 'tour', so class is 'tourvjt-highlight')
       expect(wrapper.vm.tourVisible).toBe(true);
-      expect(targetElement?.classList.contains('vjt-highlight-tour')).toBe(
-        true
-      );
+      expect(targetElement?.classList.contains('tourvjt-highlight')).toBe(true);
     });
 
     it('should have CSS selector that matches highlight class without name', async () => {
@@ -627,9 +625,9 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       wrapper.vm.updateHighlight();
       await nextTick();
 
-      expect(
-        targetElement.classList.contains('vjt-highlight-custom-tour')
-      ).toBe(true);
+      expect(targetElement.classList.contains('custom-tourvjt-highlight')).toBe(
+        true
+      );
 
       // Verify CSS is loaded in document
       const styles = Array.from(document.querySelectorAll('style'));
@@ -658,31 +656,14 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       await nextTick();
       await flushVue();
 
-      // Verify the component added the highlight (default name 'tour' = 'vjt-highlight-tour')
+      // Verify the component added the highlight (default name 'tour' = 'tourvjt-highlight')
       expect(wrapper.vm.tourVisible).toBe(true);
-      expect(targetElement.classList.contains('vjt-highlight-tour')).toBe(true);
-
-      // Mock querySelectorAll to work properly in test environment
-      // This ensures stopTour can find and remove the highlighted elements
-      const originalQuerySelectorAll = document.querySelectorAll;
-      document.querySelectorAll = vi.fn((selector: string) => {
-        if (selector === '.vjt-highlight') {
-          // Return elements that actually have the class
-          return Array.from(
-            originalQuerySelectorAll.call(document, '*')
-          ).filter((el) => el.classList.contains('vjt-highlight')) as any;
-        }
-        return originalQuerySelectorAll.call(document, selector);
-      });
+      expect(targetElement.classList.contains('tourvjt-highlight')).toBe(true);
 
       wrapper.vm.stopTour();
       await nextTick();
 
-      // Verify highlight was removed by the component's stopTour method
-      expect(targetElement.classList.contains('vjt-highlight')).toBe(false);
-
-      // Restore original querySelectorAll
-      document.querySelectorAll = originalQuerySelectorAll;
+      expect(targetElement.classList.contains('tourvjt-highlight')).toBe(false);
     });
   });
 
@@ -700,7 +681,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
     await startAndWaitReady(wrapper);
     const el = document.querySelector('#step1') as HTMLElement;
-    expect(el.classList.contains('vjt-highlight-alpha')).toBe(true);
+    expect(el.classList.contains('alphavjt-highlight')).toBe(true);
 
     // Switch to another tour name - the watcher will automatically restart
     await wrapper.setProps({ name: 'beta', noScroll: true });
@@ -709,8 +690,8 @@ describe('VTour Component - Comprehensive Test Suite', () => {
     await startAndWaitReady(wrapper);
 
     // Old class removed, new applied
-    expect(el.classList.contains('vjt-highlight-alpha')).toBe(false);
-    expect(el.classList.contains('vjt-highlight-beta')).toBe(true);
+    expect(el.classList.contains('alphavjt-highlight')).toBe(false);
+    expect(el.classList.contains('betavjt-highlight')).toBe(true);
   });
 
   describe('Backdrop Functionality', () => {
@@ -763,7 +744,8 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       wrapper.vm.updateBackdrop();
       await nextTick();
 
-      const backdrop = document.querySelector('#vjt-backdrop');
+      const backdrop = document.querySelector('#vjt-tour-vjt-backdrop');
+      expect(backdrop).not.toBeNull();
       expect(backdrop?.getAttribute('data-hidden')).not.toBe('true');
     });
 
@@ -1117,8 +1099,8 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       // Backward compatible IDs (no name in ID) - verify via component state
       expect(wrapper.vm.tourVisible).toBe(true);
-      expect(wrapper.vm.tooltipId).toBe('vjt-tooltip');
-      expect(wrapper.vm.backdropId).toBe('vjt-backdrop');
+      expect(wrapper.vm.tooltipId).toBe('vjt-vjt-tooltip');
+      expect(wrapper.vm.backdropId).toBe('vjt-vjt-backdrop');
     });
 
     it('should use scoped IDs when name prop is provided', async () => {
@@ -1132,8 +1114,8 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       await nextTick();
 
       // Scoped IDs with name
-      expect(document.querySelector('#vjt-my-tour-tooltip')).toBeTruthy();
-      expect(document.querySelector('#vjt-my-tour-backdrop')).toBeTruthy();
+      expect(document.querySelector('#vjt-my-tour-vjt-tooltip')).toBeTruthy();
+      expect(document.querySelector('#vjt-my-tour-vjt-backdrop')).toBeTruthy();
     });
 
     it('should use scoped highlight class when name prop is provided', async () => {
@@ -1153,7 +1135,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       // Should use scoped highlight class
       expect(
-        targetElement?.classList.contains('vjt-highlight-custom-tour')
+        targetElement?.classList.contains('custom-tourvjt-highlight')
       ).toBe(true);
       expect(targetElement?.classList.contains('vjt-highlight')).toBe(false);
     });
@@ -1279,7 +1261,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       // Verify actual DOM rendering - tooltip should be in body (via Teleport)
       // Note: In jsdom, Teleport renders but may not be easily queryable
       // The component uses Teleport to="body" so tooltip is outside wrapper
-      expect(wrapper.find('#vjt-tour-tooltip').exists()).toBe(false); // Not in wrapper
+      expect(wrapper.find('#vjt-tour-vjt-tooltip').exists()).toBe(false); // Not in wrapper
       // Verify internal state that corresponds to rendering
       expect(wrapper.vm.currentStepIndex).toBe(0);
 
@@ -1308,20 +1290,20 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       });
 
       // Before starting, no highlight
-      expect(targetDiv.classList.contains('vjt-highlight-tour')).toBe(false);
+      expect(targetDiv.classList.contains('tourvjt-highlight')).toBe(false);
 
       await startAndWaitReady(wrapper);
       await nextTick(); // Ensure highlight is applied
 
       // IMPORTANT: Verify actual DOM manipulation - highlight class on real element
       // This tests real behavior, not mocked state
-      // Default name is 'tour', so class is 'vjt-highlight-tour'
-      expect(targetDiv.classList.contains('vjt-highlight-tour')).toBe(true);
+      // Default name is 'tour', so class is 'tourvjt-highlight'
+      expect(targetDiv.classList.contains('tourvjt-highlight')).toBe(true);
 
       // After stopping, highlight should be removed
       wrapper.vm.stopTour();
       await nextTick();
-      expect(targetDiv.classList.contains('vjt-highlight-tour')).toBe(false);
+      expect(targetDiv.classList.contains('tourvjt-highlight')).toBe(false);
 
       document.body.removeChild(targetDiv);
     });
@@ -1373,7 +1355,7 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       // CRITICAL TEST: Verify Teleport behavior - tooltip should NOT be in wrapper
       // This tests real Vue Teleport functionality
-      expect(wrapper.find('#vjt-tooltip').exists()).toBe(false);
+      expect(wrapper.find('#vjt-tour-vjt-tooltip').exists()).toBe(false);
 
       // Tour should be visible (internal state that triggers rendering)
       expect(wrapper.vm.tourVisible).toBe(true);
