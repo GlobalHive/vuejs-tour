@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/GlobalHive/vuejs-tour/compare/v3.1.0...v3.1.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* unblock the npm release ([e5f7e78](https://github.com/GlobalHive/vuejs-tour/commit/e5f7e78c65974daa630fb4a0bd0cd6d0a59b0de4))
+
 ## [3.1.0](https://github.com/GlobalHive/vuejs-tour/compare/v3.0.1...v3.1.0) (2026-11-08)
 
 
