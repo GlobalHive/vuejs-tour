@@ -1,31 +1,33 @@
+name: 2 NPM Publish
+
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm
+        type: boolean
+        default: false
 
-name: 2 NPM Publish
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          registry-url: https://registry.npmjs.org/
-
-      - name: Build Project
-        run : |
-          npm ci
-          npm run build-only
-
-      - name: Build Sass
-        uses: gha-utilities/sass-build@v0.6.1
-        with:
-          source: src/style/style.scss
-          destination: dist/style.css
-
-      - name: Publish
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org/'
+          package-manager-cache: false
+      - run: npm install --global npm@11.19.1
+      - run: npm ci
+      - run: npm run test:run
+      - run: npm run build-only
+      - run: npm run build::sass
+      - if: inputs.publish
         run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{secrets.npm_token}}
+      - if: '!inputs.publish'
+        run: npm pack --dry-run
