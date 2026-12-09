@@ -23,7 +23,7 @@
   "homepage": "https://globalhive.github.io/vuejs-tour/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/globalhive/vuejs-tour.git"
+    "url": "git+https://github.com/GlobalHive/vuejs-tour.git"
   },
   "bugs": {
     "url": "https://github.com/globalhive/vuejs-tour/issues"
