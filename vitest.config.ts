@@ -15,15 +15,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
-      exclude: [
-        'node_modules/',
-        'dist/',
-        'docs/',
-        '**/*.d.ts',
-        'test/',
-        'vite.config.ts',
-        'vitest.config.ts',
-      ],
+      include: ['src/**/*.{ts,vue}'],
     },
   },
   resolve: {

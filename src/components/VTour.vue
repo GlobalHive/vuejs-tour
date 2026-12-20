@@ -105,7 +105,6 @@ const getClipPath = ref('');
 // Reactive visibility controls for modal behavior
 const tourVisible = ref(false);
 const backdropVisible = ref(false);
-const currentPlacement = ref('right');
 const isTransitioning = ref(false); // Hide tooltip during step transitions
 
 // Unique IDs and classes for this tour instance (based on name prop)
@@ -166,10 +165,7 @@ const findTarget = (selector: string): HTMLElement | null => {
 };
 
 const startTour = async (): Promise<void> => {
-  const savedProgress = readProgress();
-  if (savedProgress === 'true') return;
-
-  // If tour is visible, allow "hot-switch" restart only when incoming props changed
+  // Restart an open tour only when its name or steps change.
   if (tourVisible.value) {
     if (
       props.name === lastStarted?.name &&
@@ -177,12 +173,15 @@ const startTour = async (): Promise<void> => {
     ) {
       return;
     }
-    // Cleanly stop current tour, then proceed to start with new props
+    clearHighlight(highlightClassFor(lastStarted?.name));
     stopTour();
     const stoppedRun = runId;
     await nextTick();
     if (stoppedRun !== runId) return;
   }
+
+  const savedProgress = readProgress();
+  if (savedProgress === 'true') return;
 
   const firstEnabledStep = findNextEnabledStep(0);
   if (firstEnabledStep === undefined) {
@@ -374,27 +373,16 @@ const beforeStep = async (step: number): Promise<void> => {
   }
 };
 
-// Helper function to set the placement attribute for CSS styling
-// Sets data-arrow attribute based on tooltip placement so CSS can style the arrow accordingly
-const setPlacementAttribute = (placement: string | null | undefined): void => {
-  if (!placement || !_Tooltip.value) return;
-
-  _Tooltip.value.setAttribute('data-arrow', placement);
-  currentPlacement.value = placement;
-};
-
 // Core positioning logic - updates tooltip, highlight, and backdrop without scrolling or events
 const updateTooltipPosition = (): void => {
   const currentStepData = getCurrentStep.value;
   if (!currentStepData || !vTour.value) return;
 
-  const targetElement = findTarget(currentStepData.target);
-
-  if (!targetElement) return;
-
-  // Update highlight and backdrop for current position
   updateHighlight();
   updateBackdrop();
+
+  const targetElement = findTarget(currentStepData.target);
+  if (!targetElement) return;
 
   // Update popper position and set placement attribute
   const actualPlacement = vTour.value.update({
@@ -402,7 +390,10 @@ const updateTooltipPosition = (): void => {
     position: currentStepData.placement || props.defaultPlacement,
   });
 
-  setPlacementAttribute(actualPlacement || props.defaultPlacement);
+  _Tooltip.value?.setAttribute(
+    'data-arrow',
+    actualPlacement || props.defaultPlacement
+  );
 };
 
 // Full position update with optional scrolling, callbacks, and events
@@ -476,9 +467,7 @@ const updateHighlight = (): void => {
 
   const currentStepData = getCurrentStep.value;
 
-  // Check if highlighting is disabled or no step data
   if (!currentStepData || (!props.highlight && !currentStepData.highlight)) {
-    // Reset clip-path when highlighting is disabled
     getClipPath.value = '';
     return;
   }
@@ -486,6 +475,7 @@ const updateHighlight = (): void => {
   const targetElement = findTarget(currentStepData.target);
 
   if (!targetElement) {
+    getClipPath.value = '';
     return;
   }
 
@@ -633,13 +623,7 @@ watch(
     const stepsChanged = newSteps !== oldSteps;
     if (!(nameChanged || stepsChanged)) return;
 
-    // Clean up old highlights manually if name changed
-    if (nameChanged) clearHighlight(highlightClassFor(oldName));
-
-    stopTour();
-    const stoppedRun = runId;
-    await nextTick();
-    if (stoppedRun === runId) await startTour();
+    await startTour();
   }
 );
 

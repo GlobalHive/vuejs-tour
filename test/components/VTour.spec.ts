@@ -1639,12 +1639,9 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       await startAndWaitReady(wrapper);
 
-      // CRITICAL: Verify positioning state is set (proves positioning logic ran)
-      expect(wrapper.vm.currentPlacement).toBeDefined();
-      // Verify the component's positioning logic updated the placement
-      // This tests real behavior: component queries DOM, calls positioning, updates state
-      expect(['top', 'bottom', 'left', 'right']).toContain(
-        wrapper.vm.currentPlacement
+      expect(document.getElementById('vjt-tour-vjt-tooltip')).toHaveAttribute(
+        'data-arrow',
+        'right'
       );
 
       // Verify component is in correct state after positioning

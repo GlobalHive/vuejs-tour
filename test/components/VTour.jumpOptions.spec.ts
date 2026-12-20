@@ -171,6 +171,23 @@ describe('VTour Component - Jump Options', () => {
     }
   });
 
+  it('does not report a shown step if its scroll callback stops the tour', async () => {
+    const wrapper = mountVTour({
+      steps,
+      autoStart: false,
+      noScroll: false,
+      jumpOptions: { callback: () => wrapper.vm.stopTour() },
+    });
+    try {
+      await wrapper.vm.startTour();
+      await vi.runAllTimersAsync();
+      expect(wrapper.emitted('onTourStep')).toBeUndefined();
+      expect(wrapper.emitted('onTourStart')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('should not scroll when noScroll is enabled', async () => {
     const wrapper = mountVTour({
       steps,
