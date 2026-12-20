@@ -128,7 +128,7 @@ export interface VTourProps {
   /** Default scroll animation options (can be overridden per step) */
   readonly jumpOptions?: Partial<JumpOptions>;
 
-  /** Enable accessibility features including keyboard navigation and ARIA attributes (default: true) */
+  /** Enable accessibility features including keyboard navigation and ARIA attributes (default: false) */
   readonly enableA11y?: boolean;
 
   /** Enable keyboard navigation with Arrow keys, Enter, and Escape (default: true) */
@@ -136,6 +136,9 @@ export interface VTourProps {
 
   /** Custom ARIA label for the tour dialog (default: "Guided tour") */
   readonly ariaLabel?: string;
+
+  /** Restart when the name or steps array changes during an active tour (default: true) */
+  readonly restartOnPropChange?: boolean;
 
   /** Delay in milliseconds to wait for Vue Teleport to render DOM elements (default: 100) */
   readonly teleportDelay?: number;

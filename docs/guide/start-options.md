@@ -80,7 +80,7 @@ When using the `startTour` method, the tour will start when the method is called
 </div>
 
 ::: tip
-Every time you use `startTour`, the tour begins from the start. It will do this until finished, unless you change [`saveToLocalStorage`](./saving-progress) to `step`, which saves progress.
+Calling `startTour()` again while the same tour is open leaves it on the current step. Starting a closed tour begins at its first enabled step, or resumes the saved step when [`saveToLocalStorage`](./saving-progress) is set to `step`.
 :::
 
 ## Using the `startDelay` prop

@@ -2,7 +2,7 @@
 
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import { resolve } from 'path';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   plugins: [vue()],
@@ -11,11 +11,6 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./test/setup.ts', './test/setup/transition.ts'],
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
     css: true,
     coverage: {
       provider: 'v8',
@@ -33,7 +28,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(import.meta.dirname, 'src'),
     },
   },
 });

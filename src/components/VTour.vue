@@ -18,11 +18,7 @@ import type {
 } from '../Types';
 import { easeInOutQuad, easingFunctions } from '../easing';
 
-// Props with defaults
-// Note: widen the local type so this compiles even if VTourProps isn't updated yet.
-type LocalVTourProps = VTourProps & { restartOnPropChange?: boolean };
-
-const props = withDefaults(defineProps<LocalVTourProps>(), {
+const props = withDefaults(defineProps<VTourProps>(), {
   name: 'tour',
   backdrop: false,
   autoStart: false,
@@ -125,7 +121,6 @@ const highlightClass = computed(() => highlightClassFor(props.name));
 
 // Cache DOM element references (populated after Teleport renders)
 const _Tooltip = ref<HTMLElement>();
-const _Backdrop = ref<HTMLElement>();
 
 // Accessibility: Store previous focus to restore on close
 let previousFocus: HTMLElement | null = null;
@@ -136,34 +131,57 @@ const DEFAULT_JUMP_OPTIONS = {
   offset: -100,
 };
 
-// Helper to check if tour was completed and saved to localStorage
-const isTourCompleted = (): boolean => {
-  return localStorage.getItem(saveKey.value) === 'true';
-};
+function readProgress(): string | null {
+  if (props.saveToLocalStorage === 'never') return null;
+  try {
+    return window.localStorage.getItem(saveKey.value);
+  } catch {
+    return null;
+  }
+}
+
+function writeProgress(value: string | null): void {
+  if (props.saveToLocalStorage === 'never') return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(saveKey.value);
+    } else {
+      window.localStorage.setItem(saveKey.value, value);
+    }
+  } catch {
+    // A tour can still run when browser storage is unavailable.
+  }
+}
 
 // Track the props used when the tour last started, to allow hot-switch restarts
-const lastStarted = reactive<{
-  name: string | undefined;
-  stepsRef: unknown | null;
-}>({
-  name: undefined,
-  stepsRef: null,
-});
+let lastStarted: Pick<VTourProps, 'name' | 'steps'> | undefined;
+let runId = 0;
+
+const findTarget = (selector: string): HTMLElement | null => {
+  try {
+    return document.querySelector<HTMLElement>(selector);
+  } catch {
+    return null;
+  }
+};
 
 const startTour = async (): Promise<void> => {
-  if (isTourCompleted()) return;
+  const savedProgress = readProgress();
+  if (savedProgress === 'true') return;
 
   // If tour is visible, allow "hot-switch" restart only when incoming props changed
   if (tourVisible.value) {
-    const nameChanged = props.name !== lastStarted.name;
-    const stepsChanged = props.steps !== lastStarted.stepsRef;
-    if (!(nameChanged || stepsChanged)) {
-      // No meaningful change -> no-op for backward behavior
+    if (
+      props.name === lastStarted?.name &&
+      props.steps === lastStarted?.steps
+    ) {
       return;
     }
     // Cleanly stop current tour, then proceed to start with new props
     stopTour();
+    const stoppedRun = runId;
     await nextTick();
+    if (stoppedRun !== runId) return;
   }
 
   const firstEnabledStep = findNextEnabledStep(0);
@@ -174,8 +192,7 @@ const startTour = async (): Promise<void> => {
 
   let startingStep = firstEnabledStep;
   if (props.saveToLocalStorage === 'step') {
-    const savedStep = localStorage.getItem(saveKey.value);
-    const savedStepIndex = Number.parseInt(savedStep || '0', 10);
+    const savedStepIndex = Number.parseInt(savedProgress || '0', 10);
     startingStep =
       findNextEnabledStep(
         Number.isFinite(savedStepIndex) ? Math.max(savedStepIndex, 0) : 0
@@ -183,92 +200,86 @@ const startTour = async (): Promise<void> => {
   }
   setCurrentStep(startingStep);
 
-  startDelayTimer = setTimeout(async () => {
-    await beforeStep(currentStepIndex.value);
-
-    const currentStepData = getCurrentStep.value;
-
-    if (!currentStepData) {
-      console.warn('No step data available');
-      return;
-    }
-
-    const targetElement = document.querySelector(
-      currentStepData.target
-    ) as HTMLElement;
-
-    if (!targetElement) {
-      console.warn(`Tour target element not found: ${currentStepData.target}`);
-      return;
-    }
-
-    // Wait for Teleport to render DOM elements, then cache references
-    await new Promise((resolve) => {
-      teleportDelayTimer = setTimeout(resolve, props.teleportDelay);
+  clearTimeout(startDelayTimer);
+  clearTimeout(teleportDelayTimer);
+  const currentRun = ++runId;
+  startDelayTimer = setTimeout(() => {
+    void showTour(currentRun).catch((error: unknown) => {
+      if (currentRun !== runId) return;
+      stopTour();
+      console.error('Could not start tour:', error);
     });
-
-    // Vue ref is preferred, but if not yet bound, fall back to query (defensive)
-    if (!_Tooltip.value) {
-      _Tooltip.value = document.querySelector(
-        `#${tooltipId.value}`
-      ) as HTMLElement;
-    }
-
-    if (!_Backdrop.value) {
-      _Backdrop.value = document.querySelector(
-        `#${backdropId.value}`
-      ) as HTMLElement;
-    }
-
-    if (!_Tooltip.value) {
-      console.warn('Tooltip element not found in DOM');
-      return;
-    }
-
-    // Store current focus for accessibility restoration
-    if (props.enableA11y && typeof document !== 'undefined') {
-      previousFocus = document.activeElement as HTMLElement;
-    }
-
-    // Show tour content (but keep hidden via isTransitioning) so nanopop can calculate dimensions
-    tourVisible.value = true;
-    isTransitioning.value = true;
-
-    // Wait for Vue to render the content in the DOM with proper dimensions
-    await nextTick();
-
-    // (Re)create popper for this run
-    {
-      const shouldHighlight = props.highlight || currentStepData.highlight;
-      const calculatedMargin = props.margin || (shouldHighlight ? 14 : 8);
-
-      vTour.value = createPopper(targetElement, _Tooltip.value, {
-        position: currentStepData.placement || props.defaultPlacement,
-        margin: calculatedMargin,
-      });
-    }
-
-    await updatePosition();
-
-    // Show tooltip after positioning is complete
-    isTransitioning.value = false;
-
-    // Focus the tooltip for accessibility
-    if (props.enableA11y) {
-      await nextTick();
-      _Tooltip.value?.focus();
-    }
-
-    // Record the props used for this start so we can detect future hot-switches
-    lastStarted.name = props.name;
-    lastStarted.stepsRef = props.steps;
-
-    emit('onTourStart');
   }, props.startDelay);
 };
 
+const showTour = async (currentRun: number): Promise<void> => {
+  await beforeStep(currentStepIndex.value);
+  if (currentRun !== runId) return;
+
+  const currentStepData = getCurrentStep.value;
+
+  if (!currentStepData) {
+    console.warn('No step data available');
+    return;
+  }
+
+  const targetElement = findTarget(currentStepData.target);
+
+  if (!targetElement) {
+    console.warn(`Tour target element not found: ${currentStepData.target}`);
+    return;
+  }
+
+  // Wait for Teleport to render DOM elements, then cache references
+  await new Promise((resolve) => {
+    teleportDelayTimer = setTimeout(resolve, props.teleportDelay);
+  });
+
+  if (currentRun !== runId) return;
+
+  if (!_Tooltip.value) {
+    console.warn('Tooltip element not found in DOM');
+    return;
+  }
+
+  // Store current focus for accessibility restoration
+  if (props.enableA11y && typeof document !== 'undefined') {
+    previousFocus = document.activeElement as HTMLElement;
+  }
+
+  // Show tour content (but keep hidden via isTransitioning) so nanopop can calculate dimensions
+  lastStarted = { name: props.name, steps: props.steps };
+  tourVisible.value = true;
+  isTransitioning.value = true;
+
+  // Wait for Vue to render the content in the DOM with proper dimensions
+  await nextTick();
+
+  if (currentRun !== runId) return;
+
+  vTour.value = createPopper(targetElement, _Tooltip.value, {
+    position: currentStepData.placement || props.defaultPlacement,
+    margin: props.margin,
+  });
+
+  await updatePosition();
+  if (currentRun !== runId) return;
+
+  // Show tooltip after positioning is complete
+  isTransitioning.value = false;
+
+  // Focus the tooltip for accessibility
+  if (props.enableA11y) {
+    await nextTick();
+    if (currentRun !== runId) return;
+    _Tooltip.value?.focus();
+  }
+
+  emit('onTourStart');
+};
+
 const stopTour = (): void => {
-  // Clear any pending timeouts
+  runId++;
   clearTimeout(startDelayTimer);
   clearTimeout(teleportDelayTimer);
 
@@ -278,9 +289,7 @@ const stopTour = (): void => {
   isTransitioning.value = false;
 
   // Remove highlights for this tour instance only
-  document
-    .querySelectorAll(`.${highlightClass.value}`)
-    .forEach((element) => element.classList.remove(highlightClass.value));
+  clearHighlight(highlightClass.value);
 
   // Destroy nanopop instance so it can be recreated on next tour start
   if (vTour.value) {
@@ -299,7 +308,7 @@ const resetTour = (shouldRestart = false): void => {
   currentStepIndex.value = 0;
   lastStepIndex.value = 0;
   nextStepIndex.value = 1;
-  localStorage.removeItem(saveKey.value);
+  writeProgress(null);
   if (shouldRestart) startTour();
 };
 
@@ -310,44 +319,26 @@ const nextStep = async (): Promise<void> => {
     return;
   }
 
-  await beforeStep(stepIndex);
-
-  // Hide tooltip during transition to prevent content flash
-  isTransitioning.value = true;
-
-  setCurrentStep(stepIndex);
-  await updatePosition();
-
-  // Show tooltip after positioning is complete
-  isTransitioning.value = false;
+  await showStep(stepIndex);
 };
 
 const lastStep = async (): Promise<void> => {
   const stepIndex = findPreviousEnabledStep(currentStepIndex.value - 1);
-  if (stepIndex === undefined) return;
-
-  await beforeStep(stepIndex);
-
-  // Hide tooltip during transition to prevent content flash
-  isTransitioning.value = true;
-
-  setCurrentStep(stepIndex);
-  await updatePosition();
-
-  // Show tooltip after positioning is complete
-  isTransitioning.value = false;
+  if (stepIndex !== undefined) await showStep(stepIndex);
 };
 
 const endTour = (): void => {
   stopTour();
-  if (props.saveToLocalStorage !== 'never') {
-    localStorage.setItem(saveKey.value, 'true');
-  }
+  writeProgress('true');
   emit('onTourEnd');
 };
 
 const goToStep = async (stepIndex: number): Promise<void> => {
-  if (stepIndex < 0 || stepIndex >= props.steps.length) {
+  if (
+    !Number.isInteger(stepIndex) ||
+    stepIndex < 0 ||
+    stepIndex >= props.steps.length
+  ) {
     console.warn(`Invalid step index: ${stepIndex}`);
     return;
   }
@@ -356,16 +347,24 @@ const goToStep = async (stepIndex: number): Promise<void> => {
     return;
   }
 
+  await showStep(stepIndex);
+};
+
+const showStep = async (stepIndex: number): Promise<void> => {
+  const currentRun = runId;
+  const step = props.steps[stepIndex];
   await beforeStep(stepIndex);
+  if (currentRun !== runId || props.steps[stepIndex] !== step) return;
 
-  // Hide tooltip during transition to prevent content flash
   isTransitioning.value = true;
-
   setCurrentStep(stepIndex);
-  await updatePosition();
-
-  // Show tooltip after positioning is complete
-  isTransitioning.value = false;
+  try {
+    await updatePosition();
+  } finally {
+    if (currentRun === runId && currentStepIndex.value === stepIndex) {
+      isTransitioning.value = false;
+    }
+  }
 };
 
 const beforeStep = async (step: number): Promise<void> => {
@@ -389,9 +388,7 @@ const updateTooltipPosition = (): void => {
   const currentStepData = getCurrentStep.value;
   if (!currentStepData || !vTour.value) return;
 
-  const targetElement = document.querySelector(
-    currentStepData.target
-  ) as HTMLElement;
+  const targetElement = findTarget(currentStepData.target);
 
   if (!targetElement) return;
 
@@ -410,62 +407,72 @@ const updateTooltipPosition = (): void => {
 
 // Full position update with optional scrolling, callbacks, and events
 const updatePosition = async (): Promise<void> => {
+  const currentRun = runId;
+  const stepIndex = currentStepIndex.value;
   const currentStepData = getCurrentStep.value;
   if (!currentStepData) return;
 
-  const targetElement = document.querySelector(
-    currentStepData.target
-  ) as HTMLElement;
+  const targetElement = findTarget(currentStepData.target);
 
   if (!targetElement || !_Tooltip.value || !vTour.value) {
     return;
   }
 
-  // Scroll to target first if needed
+  const isCurrent = () =>
+    currentRun === runId &&
+    currentStepIndex.value === stepIndex &&
+    getCurrentStep.value === currentStepData;
+
   if (!props.noScroll && !currentStepData.noScroll) {
+    const { duration, offset, easing, a11y, callback } = {
+      ...props.jumpOptions,
+      ...currentStepData.jumpOptions,
+    };
+
     await new Promise<void>((resolve) => {
-      // Merge jump options: step > global > defaults
-      const merged = {
-        duration: DEFAULT_JUMP_OPTIONS.duration,
-        offset: DEFAULT_JUMP_OPTIONS.offset,
-        easing: 'easeInOutQuad',
-        a11y: props.enableA11y,
-        ...props.jumpOptions,
-        ...currentStepData.jumpOptions,
-      };
-
-      // Map string easing name to function (jump.js requirement)
-      const easingFn = easingFunctions[merged.easing] || easeInOutQuad;
-
+      const easingFn =
+        easing && Object.prototype.hasOwnProperty.call(easingFunctions, easing)
+          ? easingFunctions[easing]
+          : easeInOutQuad;
       jump(targetElement, {
-        duration: merged.duration,
-        offset: merged.offset,
+        duration: duration ?? DEFAULT_JUMP_OPTIONS.duration,
+        offset: offset ?? DEFAULT_JUMP_OPTIONS.offset,
         easing: easingFn,
-        a11y: merged.a11y,
+        a11y: a11y ?? props.enableA11y,
         callback: () => resolve(),
       });
     });
+    if (!isCurrent()) return;
+    callback?.();
   }
+
+  if (!isCurrent()) return;
 
   // Update tooltip position (includes highlight, backdrop, and nanopop positioning)
   updateTooltipPosition();
 
   if (props.saveToLocalStorage === 'step') {
-    localStorage.setItem(saveKey.value, currentStepIndex.value.toString());
+    writeProgress(String(stepIndex));
   }
 
   if (currentStepData.onAfter) {
     await currentStepData.onAfter();
   }
 
-  emit('onTourStep', currentStepIndex.value);
+  if (isCurrent()) emit('onTourStep', stepIndex);
 };
+
+function clearHighlight(className: string): void {
+  for (const element of Array.from(
+    document.getElementsByClassName(className)
+  )) {
+    element.classList.remove(className);
+  }
+}
 
 const updateHighlight = (): void => {
   // Remove existing highlights for this tour instance only
-  document
-    .querySelectorAll(`.${highlightClass.value}`)
-    .forEach((element) => element.classList.remove(highlightClass.value));
+  clearHighlight(highlightClass.value);
 
   const currentStepData = getCurrentStep.value;
 
@@ -476,16 +483,14 @@ const updateHighlight = (): void => {
     return;
   }
 
-  const targetElement = document.querySelector(
-    currentStepData.target
-  ) as HTMLElement;
+  const targetElement = findTarget(currentStepData.target);
 
   if (!targetElement) {
     return;
   }
 
   targetElement.classList.add(highlightClass.value);
-  getClipPath.value = getClipPathValues(`.${highlightClass.value}`);
+  getClipPath.value = getClipPathValues(targetElement);
 };
 
 const updateBackdrop = (): void => {
@@ -498,7 +503,6 @@ const updateBackdrop = (): void => {
 
 // Redraw layers for resize/scroll events - updates position without scrolling or events
 const redrawLayers = (): void => {
-  if (isTourCompleted()) return;
   if (!tourVisible.value) return; // Only redraw if tour is active
 
   updateTooltipPosition();
@@ -510,8 +514,6 @@ let startDelayTimer: ReturnType<typeof setTimeout> | undefined;
 let teleportDelayTimer: ReturnType<typeof setTimeout> | undefined;
 
 const onResizeEnd = (): void => {
-  if (isTourCompleted()) return;
-
   clearTimeout(resizeTimer);
   redrawLayers();
 
@@ -521,13 +523,7 @@ const onResizeEnd = (): void => {
 };
 
 // Utility functions
-function getClipPathValues(targetSelector: string): string {
-  // Guard against SSR environment where document is not available
-  if (typeof document === 'undefined') return '';
-
-  const targetElement = document.querySelector(targetSelector) as HTMLElement;
-  if (!targetElement) return '';
-
+function getClipPathValues(targetElement: HTMLElement): string {
   const rect = targetElement.getBoundingClientRect();
   return `polygon(
     0% 0%,
@@ -548,7 +544,6 @@ getClipPath.value = '';
 
 // Scroll handling to update position during scroll
 const onScroll = (): void => {
-  if (isTourCompleted()) return;
   if (!tourVisible.value) return; // Only update if tour is active
 
   redrawLayers();
@@ -557,6 +552,14 @@ const onScroll = (): void => {
 // Keyboard navigation handler
 const onKeydown = (event: KeyboardEvent): void => {
   if (!tourVisible.value || !props.enableA11y || !props.keyboardNav) return;
+  if (event.defaultPrevented || event.isComposing) return;
+  if (
+    event.key !== 'Escape' &&
+    event.target instanceof Element &&
+    event.target.closest('input, textarea, select, [contenteditable="true"]')
+  ) {
+    return;
+  }
 
   switch (event.key) {
     case 'Escape':
@@ -589,10 +592,7 @@ onMounted(() => {
   // Vue refs will be set automatically for Teleported elements
   // No need to manually query DOM for refs
 
-  // Set up keyboard navigation if enabled
-  if (props.keyboardNav) {
-    window.addEventListener('keydown', onKeydown);
-  }
+  if (props.keyboardNav) window.addEventListener('keydown', onKeydown);
 
   if (props.autoStart) {
     startTour();
@@ -602,23 +602,24 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, true); // Use capture phase to catch all scrolls
 });
 
-onUnmounted(() => {
-  // Clean up event listeners
-  if (props.keyboardNav) {
-    window.removeEventListener('keydown', onKeydown);
+watch(
+  () => props.keyboardNav,
+  (enabled) => {
+    if (enabled) {
+      window.addEventListener('keydown', onKeydown);
+    } else {
+      window.removeEventListener('keydown', onKeydown);
+    }
   }
+);
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('resize', onResizeEnd);
   window.removeEventListener('scroll', onScroll, true);
 
-  // Clear all timers
   clearTimeout(resizeTimer);
-  clearTimeout(startDelayTimer);
-  clearTimeout(teleportDelayTimer);
-
-  // Ensure tour is stopped and cleaned up when component unmounts
-  if (tourVisible.value) {
-    stopTour();
-  }
+  stopTour();
 });
 
 // Seamless auto-switching, gated by restartOnPropChange
@@ -633,16 +634,12 @@ watch(
     if (!(nameChanged || stepsChanged)) return;
 
     // Clean up old highlights manually if name changed
-    if (nameChanged) {
-      const oldHighlightClass = highlightClassFor(oldName);
-      document
-        .querySelectorAll(`.${oldHighlightClass}`)
-        .forEach((element) => element.classList.remove(oldHighlightClass));
-    }
+    if (nameChanged) clearHighlight(highlightClassFor(oldName));
 
     stopTour();
+    const stoppedRun = runId;
     await nextTick();
-    startTour(); // uses current props
+    if (stoppedRun === runId) await startTour();
   }
 );
 
