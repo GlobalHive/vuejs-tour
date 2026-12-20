@@ -1,33 +1,248 @@
-name: 2 NPM Publish
+name: Release and Publish
 
 on:
+  push:
+    branches: [master]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to npm
+        description: Retry publishing the latest tagged release
         type: boolean
         default: false
+      tag:
+        description: Release tag for a real retry (for example v3.2.0)
+        type: string
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('npm-dry-run-{0}', github.ref) || 'npm-release' }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
+    name: Prepare GitHub release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          token: ${{ github.token }}
+          release-type: node
+          target-branch: master
+
+  build:
+    name: Verify and package
+    needs: release
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (needs.release.result == 'success' && needs.release.outputs.created == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ref: ${{ steps.source.outputs.ref }}
+      tag: ${{ steps.source.outputs.tag }}
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - name: Select release source
+        id: source
+        env:
+          PUBLISH_RETRY: ${{ inputs.publish }}
+          RETRY_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          RELEASE_SHA: ${{ needs.release.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PUBLISH_RETRY" != true ]]; then
+            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+            echo "::error::Retry a release from master."
+            exit 1
+          fi
+
+          tag="$RELEASE_TAG"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="$RETRY_TAG"
+          fi
+
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a release tag such as v3.2.0."
+            exit 1
+          fi
+
+          latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$tag" != "$latest_tag" ]]; then
+            echo "::error::Only the latest GitHub release can be published or retried."
+            exit 1
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == push && ! "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "::error::Release Please did not return a valid release commit."
+            exit 1
+          fi
+
+          echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.source.outputs.ref }}
+          persist-credentials: false
+
+      - name: Verify release commit
+        if: steps.source.outputs.tag != ''
+        env:
+          RELEASE_SHA: ${{ needs.release.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$sha" != "$RELEASE_SHA" ]]; then
+            echo "::error::The tag does not point to the release commit."
+            exit 1
+          fi
+
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...master" --jq .status)
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error::The release commit is not on master."
+            exit 1
+          fi
+
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org/'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit
+
+      - name: Verify library and build release
+        run: |
+          npm run type-check
+          npm run test:run
+          npm audit --audit-level=high
+          npm run build-only
+          npm run build::sass
+          npm run docs:build
+          test -s dist/vuejs-tour.js
+          test -s dist/vuejs-tour.umd.cjs
+          test -s dist/vuejs-tour.d.ts
+          test -s dist/style.css
+          test -s docs/.vitepress/dist/index.html
+
+      - name: Check release version and pack
+        id: package
+        env:
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ -z "$RELEASE_TAG" ]]; then
+            npm pack --dry-run
+            exit 0
+          fi
+
+          if [[ "v$version" != "$RELEASE_TAG" ]]; then
+            echo "::error::package.json version does not match the release tag."
+            exit 1
+          fi
+
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/globalhive-vuejs-tour-$version.tgz" "$RUNNER_TEMP/vuejs-tour.tgz"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v6
+        if: steps.source.outputs.tag != ''
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/vuejs-tour.tgz
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v6
+        if: steps.source.outputs.tag != ''
+        with:
+          name: release-docs
+          path: docs/.vitepress/dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: build
+    if: needs.build.outputs.version != '' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
-      - run: npm ci
-      - run: npm run test:run
-      - run: npm run build-only
-      - run: npm run build::sass
-      - if: inputs.publish
-        run: npm publish
-      - if: '!inputs.publish'
-        run: npm pack --dry-run
+
+      - run: npm install --global npm@11.19.1 --ignore-scripts
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}
+
+      - name: Publish the verified tarball
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          versions=$(npm view @globalhive/vuejs-tour versions --json)
+          published=$(jq -er --arg version "$VERSION" '
+            if type == "array" and all(.[]; type == "string") then
+              index($version) != null | tostring
+            else
+              error("Unexpected npm versions response")
+            end
+          ' <<< "$versions")
+          if [[ "$published" == true ]]; then
+            echo "Version $VERSION is already on npm."
+            exit 0
+          fi
+
+          npm publish "$RUNNER_TEMP/vuejs-tour.tgz" --ignore-scripts
+
+  docs:
+    name: Deploy release docs
+    needs: [build, publish]
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-docs
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-docs
+          path: release-docs
+
+      - uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: release-docs
+          token: ${{ github.token }}

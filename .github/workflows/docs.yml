@@ -1,25 +1,38 @@
+name: 3 Create Docs
+
 on:
   workflow_dispatch:
 
-name: 3 Create Docs
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
 
-      - name: Build
-        run : |
-          npm ci
-          npm run docs:build
+      - name: Install dependencies
+        run: npm ci --no-audit
 
-      - name: Deploy
+      - name: Build documentation
+        run: npm run docs:build
+
+      - name: Deploy to gh-pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
+          branch: gh-pages
           folder: docs/.vitepress/dist/
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ github.token }}
