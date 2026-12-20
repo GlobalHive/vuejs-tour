@@ -1,12 +1,14 @@
 @use "sass:math";
 @use "variables" as *;
 
-[data-hidden="true"] {
+:where(.vjt-modal-overlay) [data-hidden="true"],
+.vjt-modal-overlay[data-hidden="true"] {
   visibility: hidden;
   pointer-events: none;
 }
 
-[data-hidden="false"] {
+:where(.vjt-modal-overlay) [data-hidden="false"],
+.vjt-modal-overlay[data-hidden="false"] {
   visibility: visible;
 }
 
@@ -21,7 +23,7 @@
 }
 
 // Support multiple tour instances with dynamic IDs
-[id$="-vjt-backdrop"]{
+:where(.vjt-modal-overlay) [id$="-vjt-backdrop"] {
   position: fixed;
   top: 0;
   left: 0;
@@ -35,7 +37,7 @@
   }
 }
 
-[id$="-vjt-tooltip"] {
+:where(.vjt-modal-overlay) [id$="-vjt-tooltip"] {
   background-color: $vjt__tooltip_background;
   color: $vjt__tooltip_color;
   padding: 0.5rem;
@@ -48,35 +50,35 @@
 }
 
 
-[id$="-vjt-tooltip"][data-arrow^='t'] {
+:where(.vjt-modal-overlay) [id$="-vjt-tooltip"][data-arrow^='t'] {
   [id$="-vjt-arrow"] {
     bottom: math.div(-$vjt__tooltip_arrow_size, 2);
     right: 50%;
   }
 }
 
-[id$="-vjt-tooltip"][data-arrow^='b'] {
+:where(.vjt-modal-overlay) [id$="-vjt-tooltip"][data-arrow^='b'] {
   [id$="-vjt-arrow"] {
     top: math.div(-$vjt__tooltip_arrow_size, 2);
     right: 50%;
   }
 }
 
-[id$="-vjt-tooltip"][data-arrow^='l'] {
+:where(.vjt-modal-overlay) [id$="-vjt-tooltip"][data-arrow^='l'] {
   [id$="-vjt-arrow"] {
     right: math.div(-$vjt__tooltip_arrow_size, 2);
     top: 50%;
   }
 }
 
-[id$="-vjt-tooltip"][data-arrow^='r'] {
+:where(.vjt-modal-overlay) [id$="-vjt-tooltip"][data-arrow^='r'] {
   [id$="-vjt-arrow"] {
     left: math.div(-$vjt__tooltip_arrow_size, 2);
     top: 50%;
   }
 }
 
-[id$="-vjt-arrow"] {
+:where(.vjt-modal-overlay) [id$="-vjt-arrow"] {
   width: $vjt__tooltip_arrow_size;
   height: $vjt__tooltip_arrow_size;
   position: absolute;

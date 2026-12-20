@@ -5,7 +5,7 @@ The Step type is `ITourStep` and it has the following properties:
 ```typescript
 export interface ITourStep {
     target: string; // The target element to attach the step to
-    content: string; // The content of the step
+    content: string; // Trusted HTML shown in the tooltip
     placement?: NanoPopPosition; // The placement of the step
     onBefore?: () => Promise<void>; // Called before the step is shown
     onAfter?: () => Promise<void>; // Called after the step is shown
@@ -16,7 +16,7 @@ export interface ITourStep {
 }
 ```
 
-Use `enabled` to conditionally include a step in the tour. Disabled steps are skipped during navigation:
+Use `enabled` to conditionally include a step in the tour. Disabled steps are skipped during navigation. The tooltip counts enabled steps only; `goToStep(index)`, `onTourStep`, and saved progress still use the original zero-based array index.
 
 ```typescript
 const shouldShowAccountStep = await loadAccountStatus();

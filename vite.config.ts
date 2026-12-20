@@ -1,4 +1,4 @@
-import { resolve } from 'path';
+import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import dtsPlugin from 'vite-plugin-dts';
 import vue from '@vitejs/plugin-vue';
@@ -6,12 +6,12 @@ import vue from '@vitejs/plugin-vue';
 export default defineConfig({
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(import.meta.dirname, 'src'),
     },
   },
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/vuejs-tour.ts'),
+      entry: resolve(import.meta.dirname, 'src/vuejs-tour.ts'),
       name: 'VueJSTour',
       formats: ['es', 'umd'],
       fileName: 'vuejs-tour',

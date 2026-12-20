@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { ITourStep } from '../../src/Types';
 import jump from 'jump.js';
-import { useFakeTimersPerTest, startAndWaitReady } from '../helpers/timers';
+import {
+  useFakeTimersPerTest,
+  startAndWaitReady,
+  flushVue,
+} from '../helpers/timers';
 import { mountVTour } from '../helpers/mountVTour';
 
 // Mock jump.js
@@ -112,6 +116,76 @@ describe('VTour Component - Jump Options', () => {
     expect(typeof callArgs.easing).toBe('function'); // Default easeInOutQuad
 
     wrapper.unmount();
+  });
+
+  it('runs the per-step scroll callback instead of the global callback', async () => {
+    const globalCallback = vi.fn();
+    const stepCallback = vi.fn();
+    const wrapper = mountVTour({
+      steps: [
+        { ...steps[0], jumpOptions: { callback: stepCallback } },
+        steps[1],
+      ],
+      noScroll: false,
+      jumpOptions: { callback: globalCallback },
+    });
+    try {
+      await startAndWaitReady(wrapper);
+
+      expect(stepCallback).toHaveBeenCalledTimes(1);
+      expect(globalCallback).not.toHaveBeenCalled();
+
+      await wrapper.vm.goToStep(1);
+      expect(globalCallback).toHaveBeenCalledTimes(1);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('ignores the completion of a scroll from a stopped tour', async () => {
+    let finish!: () => void;
+    vi.mocked(jump).mockImplementationOnce((_target, options) => {
+      finish = options!.callback!;
+    });
+    const callback = vi.fn();
+    const wrapper = mountVTour({
+      steps,
+      autoStart: false,
+      noScroll: false,
+      jumpOptions: { callback },
+    });
+    try {
+      await wrapper.vm.startTour();
+      await vi.runAllTimersAsync();
+      expect(jump).toHaveBeenCalledTimes(1);
+
+      wrapper.vm.stopTour();
+      finish();
+      await flushVue();
+
+      expect(callback).not.toHaveBeenCalled();
+      expect(wrapper.emitted('onTourStep')).toBeUndefined();
+      expect(wrapper.emitted('onTourStart')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('does not report a shown step if its scroll callback stops the tour', async () => {
+    const wrapper = mountVTour({
+      steps,
+      autoStart: false,
+      noScroll: false,
+      jumpOptions: { callback: () => wrapper.vm.stopTour() },
+    });
+    try {
+      await wrapper.vm.startTour();
+      await vi.runAllTimersAsync();
+      expect(wrapper.emitted('onTourStep')).toBeUndefined();
+      expect(wrapper.emitted('onTourStart')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
   });
 
   it('should not scroll when noScroll is enabled', async () => {

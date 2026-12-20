@@ -27,6 +27,6 @@ jobs:
           exempt-issue-labels: "bug,enhancement"
           exempt-pr-labels: "WIP"
           operations-per-run: 50
-          delete-branch-on-close: false
+          delete-branch: false
         env:
           TZ: Europe/Zurich

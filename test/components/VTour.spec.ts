@@ -240,6 +240,98 @@ describe('VTour Component - Comprehensive Test Suite', () => {
       expect(wrapper.vm.tourVisible).toBe(true);
     });
 
+    it('only starts once when called twice before the delay expires', async () => {
+      const before = vi.fn();
+      const steps = [{ ...mockSteps[0], onBefore: before }];
+      await wrapper.setProps({ steps, startDelay: 40 });
+
+      await wrapper.vm.startTour();
+      await startAndWaitReady(wrapper);
+      await vi.runAllTimersAsync();
+
+      expect(before).toHaveBeenCalledTimes(1);
+      expect(wrapper.emitted('onTourStart')).toHaveLength(1);
+    });
+
+    it('does not reopen a tour stopped while onBefore is pending', async () => {
+      let finish!: () => void;
+      const before = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          })
+      );
+      await wrapper.setProps({
+        steps: [{ ...mockSteps[0], onBefore: before }],
+      });
+
+      await wrapper.vm.startTour();
+      await vi.runAllTimersAsync();
+      expect(before).toHaveBeenCalledTimes(1);
+
+      wrapper.vm.stopTour();
+      finish();
+      await vi.runAllTimersAsync();
+      await flushVue();
+
+      expect(wrapper.vm.tourVisible).toBe(false);
+      expect(wrapper.emitted('onTourStart')).toBeUndefined();
+    });
+
+    it('ignores non-integer step indices', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        await startAndWaitReady(wrapper);
+        await wrapper.vm.goToStep(1.5);
+        await wrapper.vm.goToStep(Number.NaN);
+
+        expect(wrapper.vm.currentStepIndex).toBe(0);
+        expect(warn).toHaveBeenCalledTimes(2);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('does not navigate with arrow keys while typing in a field', async () => {
+      await startAndWaitReady(wrapper);
+      const input = document.createElement('input');
+      document.getElementById('app')!.appendChild(input);
+      const key = new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+      });
+
+      input.dispatchEvent(key);
+      await flushVue();
+
+      expect(wrapper.vm.currentStepIndex).toBe(0);
+      expect(key.defaultPrevented).toBe(false);
+    });
+
+    it('updates keyboard shortcuts when keyboardNav changes', async () => {
+      await wrapper.setProps({ keyboardNav: false });
+      await startAndWaitReady(wrapper);
+      const pressRight = () =>
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowRight' })
+        );
+
+      pressRight();
+      await flushVue();
+      expect(wrapper.vm.currentStepIndex).toBe(0);
+
+      await wrapper.setProps({ keyboardNav: true });
+      pressRight();
+      await flushVue();
+      expect(wrapper.vm.currentStepIndex).toBe(1);
+
+      await wrapper.setProps({ keyboardNav: false });
+      pressRight();
+      await flushVue();
+      expect(wrapper.vm.currentStepIndex).toBe(1);
+    });
+
     it('should restart tour when name prop changes while visible (hot-switch)', async () => {
       // Start the tour and move off the first step to verify reset behavior
       await startAndWaitReady(wrapper);
@@ -771,6 +863,45 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       // Backdrop should not be visible
       expect(wrapper.vm.backdropVisible).toBe(false);
+    });
+  });
+
+  describe('Saved progress', () => {
+    it('does not read or change saved progress in never mode', async () => {
+      localStorage.setItem('vjt-tour', 'true');
+      wrapper = mountVTour({ steps: mockSteps, autoStart: false });
+      await startAndWaitReady(wrapper);
+
+      expect(wrapper.vm.currentStepIndex).toBe(0);
+      wrapper.vm.resetTour();
+      expect(localStorage.getItem('vjt-tour')).toBe('true');
+    });
+
+    it('still runs when storage is blocked', async () => {
+      wrapper = mountVTour({
+        steps: mockSteps,
+        autoStart: false,
+        saveToLocalStorage: 'step',
+      });
+      const unavailable = () => {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      };
+      const read = vi
+        .spyOn(Storage.prototype, 'getItem')
+        .mockImplementation(unavailable);
+      const write = vi
+        .spyOn(Storage.prototype, 'setItem')
+        .mockImplementation(unavailable);
+      try {
+        await startAndWaitReady(wrapper);
+        await wrapper.vm.goToStep(1);
+
+        expect(wrapper.vm.currentStepIndex).toBe(1);
+        expect(wrapper.emitted('onTourStep')).toEqual([[0], [1]]);
+      } finally {
+        read.mockRestore();
+        write.mockRestore();
+      }
     });
   });
 
@@ -1508,12 +1639,9 @@ describe('VTour Component - Comprehensive Test Suite', () => {
 
       await startAndWaitReady(wrapper);
 
-      // CRITICAL: Verify positioning state is set (proves positioning logic ran)
-      expect(wrapper.vm.currentPlacement).toBeDefined();
-      // Verify the component's positioning logic updated the placement
-      // This tests real behavior: component queries DOM, calls positioning, updates state
-      expect(['top', 'bottom', 'left', 'right']).toContain(
-        wrapper.vm.currentPlacement
+      expect(document.getElementById('vjt-tour-vjt-tooltip')).toHaveAttribute(
+        'data-arrow',
+        'right'
       );
 
       // Verify component is in correct state after positioning
