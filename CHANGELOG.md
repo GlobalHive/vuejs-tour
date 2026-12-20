@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.2.0](https://github.com/GlobalHive/vuejs-tour/compare/v3.1.1...v3.2.0) (2026-12-20)
+
+
+### Features
+
+* **tour:** enhance tour functionality and accessibility ([e24b8e5](https://github.com/GlobalHive/vuejs-tour/commit/e24b8e5df398d7f5ef344036230d0f8fe1b41e62))
+* **tour:** improve tour lifecycle and add tests ([13d9246](https://github.com/GlobalHive/vuejs-tour/commit/13d92464ef88046fb1c252d9747136630deedcc3))
+
 ## [3.1.1](https://github.com/GlobalHive/vuejs-tour/compare/v3.1.0...v3.1.1) (2026-12-09)
 
 
