@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress';
+import { version } from '../../package.json';
 
 export default defineConfig({
   title: 'VueJS Tour',
@@ -19,7 +20,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/what-is-vuejs-tour' },
       {
-        text: '2.5.0',
+        text: version,
         items: [
           {
             text: 'Changelog',
@@ -42,6 +43,7 @@ export default defineConfig({
             { text: 'What is VueJS Tour?', link: '/guide/what-is-vuejs-tour' },
             { text: 'Getting Started', link: '/guide/getting-started' },
             { text: 'Create a Tour', link: '/guide/create-a-tour' },
+            { text: 'Troubleshooting', link: '/guide/troubleshooting' },
           ],
         },
         {
@@ -99,6 +101,7 @@ export default defineConfig({
             { text: 'Button Labels', link: '/guide/button-labels' },
             { text: 'Multiple Tours', link: '/guide/multiple-tours' },
             { text: 'Jump Options', link: '/guide/jump-options' },
+            { text: 'Public API', link: '/guide/public-api' },
             { text: 'Accessibility', link: '/guide/accessibility' },
             {
               text: 'Styling',

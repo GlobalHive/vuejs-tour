@@ -1,34 +1,32 @@
-# The onBefore Event
+# The onBefore Hook
 
-The `onBefore` event is triggered before the step is shown. This event is useful when you want to do something before the step is shown. For example, you can use this event to check if the user is allowed to see the step.
+Use `onBefore` to prepare a step's target. Pass a function, not a promise. If the function returns a promise, VueJS Tour waits for it before positioning the tooltip.
 
-```vue
-<script setup>
-  const steps = [{
-    target: '[data-step=0]',
-    content: 'Text Content',
-    onBefore: () => { // [!code ++:3]
-      // Do something before the step is shown
-    }
-  }];
-</script>
-```
-
-::: info
-The `onBefore` event is using await, so you can use a promise to delay the step.
-:::
+For example, open a panel and wait for Vue to render it before targeting its button:
 
 ```vue
-<script setup>
-  const steps = [{
-    target: '[data-step=0]',
-    content: 'Text Content',
-    onBefore: new Promise((resolve) => { // [!code ++:6]
-      setTimeout(() => {
-        // Do something before the step is shown
-        resolve();
-      }, 1000);
-    })
-  }];
+<script setup lang="ts">
+import { nextTick, ref } from 'vue';
+import { VTour, type ITourStep } from '@globalhive/vuejs-tour';
+
+const showPanel = ref(false);
+
+const steps: ITourStep[] = [
+  {
+    target: '#settings-button',
+    content: 'Open your settings here.',
+    onBefore: async () => {
+      showPanel.value = true;
+      await nextTick();
+    },
+  },
+];
 </script>
+
+<template>
+  <VTour :steps="steps" auto-start />
+  <button v-if="showPanel" id="settings-button" type="button">Settings</button>
+</template>
 ```
+
+A synchronous function is also fine if the target already exists. To leave a step out of the tour, use [`enabled`](./the-step-type); returning `false` from a hook does not skip it.

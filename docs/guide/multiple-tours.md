@@ -2,86 +2,72 @@
 
 To create multiple tours, use the `steps` and `name` props to switch between different tours.
 
-### Defining the tours
+## Switch an active tour automatically
 
-First define the steps for each tour.
+Give each tour a distinct `name` and replace the `steps` array when you switch. By default, `restartOnPropChange` is enabled: changing the name or steps array restarts an open tour. If no tour is open, use `startTour()` to open the selected tour.
 
-Option 1 — recommended when the component has the “prop‑change watcher” enabled (auto‑restart on `name`/`steps` change). No manual start needed except the initial start.
-
-```vue{3-8,12}
+```vue
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue';
+import { ref } from 'vue';
+import { VTour, type ITourStep } from '@globalhive/vuejs-tour';
 
-  const tourSteps1 = [...];
-  const tourSteps2 = [...];
-  const tourSteps = ref(tourSteps1);
-  const tourName = ref('tour1');
+const onboarding: ITourStep[] = [
+  { target: '#welcome', content: 'Welcome!' },
+];
+const tips: ITourStep[] = [
+  { target: '#settings', content: 'Change your preferences here.' },
+];
 
-  // Start the first tour once mounted (or use autoStart on the component)
-  const vTour = ref();
-  onMounted(() => vTour.value?.startTour());
-</script>
+const tourName = ref('onboarding');
+const tourSteps = ref(onboarding);
 
-<template>
-  <VTour :steps="tourSteps" :name="tourName" ref="vTour" />
-  ...
-</template>
-```
-
-In this case we’re creating two tours, `tour1` and `tour2`, each with their corresponding steps `tourSteps1` and `tourSteps2`. The `tourSteps` and `tourName` refs are reactive and can be changed at runtime.
-
-### Switching between tours
-
-If the watcher is enabled, simply switch the reactive values; the tour will auto‑restart.
-
-```vue{14-22}
-<script setup lang="ts">
-  import { ref, onMounted } from 'vue';
-
-  const tourSteps1 = [...];
-  const tourSteps2 = [...];
-  const tourSteps = ref(tourSteps1);
-  const tourName = ref('tour1');
-  const vTour = ref();
-  onMounted(() => vTour.value?.startTour());
-
-  function switchTour() {
-    if (tourName.value === 'tour1') {
-      tourSteps.value = tourSteps2;
-      tourName.value = 'tour2';
-    } else {
-      tourSteps.value = tourSteps1;
-      tourName.value = 'tour1';
-    }
-    // No need to call startTour() here when the watcher is enabled.
-  }
-</script>
-
-<template>
-  <VTour :steps="tourSteps" :name="tourName" ref="vTour" />
-  ...
-</template>
-```
-
-If you do NOT use the watcher, you can still support hot‑switching by calling `startTour()` after changing props:
-
-```vue{16}
 function switchTour() {
-  if (tourName.value === 'tour1') {
-    tourSteps.value = tourSteps2;
-    tourName.value = 'tour2';
-  } else {
-    tourSteps.value = tourSteps1;
-    tourName.value = 'tour1';
-  }
-  vTour.value?.startTour(); // manual restart when watcher is disabled
+  const showTips = tourName.value === 'onboarding';
+  tourName.value = showTips ? 'tips' : 'onboarding';
+  tourSteps.value = showTips ? tips : onboarding;
+}
+</script>
+
+<template>
+  <VTour :steps="tourSteps" :name="tourName" auto-start />
+  <h1 id="welcome">Welcome</h1>
+  <button id="settings" type="button">Settings</button>
+  <button type="button" @click="switchTour">Switch tour</button>
+</template>
+```
+
+## Switch manually
+
+Set `:restart-on-prop-change="false"` if you want to choose when the tour switches. In the previous example, add the `nextTick` import and component ref, then call `startTour()` after Vue applies the new props:
+
+```typescript
+import { nextTick, ref } from 'vue';
+import type { VTourExposedMethods } from '@globalhive/vuejs-tour';
+
+const tour = ref<VTourExposedMethods | null>(null);
+
+async function switchTour() {
+  const showTips = tourName.value === 'onboarding';
+  tourName.value = showTips ? 'tips' : 'onboarding';
+  tourSteps.value = showTips ? tips : onboarding;
+  await nextTick();
+  await tour.value?.startTour();
 }
 ```
 
-Notes
+```vue
+<VTour
+  ref="tour"
+  :steps="tourSteps"
+  :name="tourName"
+  :restart-on-prop-change="false"
+  auto-start
+/>
+```
 
-- Prefer replacing the steps array (immutable update) over mutating it in place so the change is detected reliably.
-- For multiple, fully independent tours on the same page, give each `VTour` a unique `name`. IDs, highlight classes, and localStorage keys are scoped by `name`, so tours won’t collide.
+Calling `startTour()` again with the same name and steps leaves an open tour where it is. A saved completed tour stays closed when selected.
+
+For multiple independent `VTour` components on the same page, give each a unique name. The name scopes the tooltip IDs, highlight classes, and progress keys.
 
 # Saving Progress
 
@@ -116,7 +102,7 @@ Notes
 
 ### `never`
 
-No progress is saved. Each start begins from the first step (unless you manually control steps).
+No progress is read or saved. When starting a closed tour, it opens at the first enabled step.
 
 ### `step`
 
